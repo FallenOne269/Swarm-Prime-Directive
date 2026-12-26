@@ -11,6 +11,8 @@ On open, reopen, synchronize, or ready-for-review, the agent seeds `pr/diff.patc
 
 Cursor's GitHub App must be installed on each watched repository for the team.
 
+`@grok/agent-sdk` and `@cursor/sdk` use the Cursor SDK License in each package's `LICENSE.md` and Cursor's Terms of Service.
+
 ## Local checks
 
 ```bash

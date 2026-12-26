@@ -1,5 +1,6 @@
 import { defineTool } from "@grok/agent-sdk/tools";
 import { z } from "zod";
+import { listChecksForSha } from "../lib/checks.js";
 import { rateComplexity, resolvePullRequest } from "../lib/github.js";
 
 type InspectedFile = {
@@ -16,16 +17,22 @@ type InspectPrResult = {
   author: string;
   base: string;
   head: string;
+  headSha: string;
   additions: number;
   deletions: number;
   changedFiles: number;
   complexity: "trivial" | "moderate" | "large";
   files: InspectedFile[];
+  checks: {
+    failing: string[];
+    pending: string[];
+    items: Array<{ name: string; status: string; conclusion: string | null }>;
+  };
 };
 
 export default defineTool({
   description:
-    "Fetch a pull request's title, files, and complexity. Call this before judging a change.",
+    "Fetch a pull request's title, files, checks, and complexity. Call this before judging a change.",
   inputSchema: z.object({
     prUrl: z.string().url().optional().describe("GitHub pull request URL. Omit in a GitHub PR session."),
   }),
@@ -34,8 +41,9 @@ export default defineTool({
     const pull = resolvePullRequest(ctx.session.continuationKey, prUrl);
     const octokit = await ctx.host.github.getOctokit();
     const { data: pr } = await octokit.rest.pulls.get(pull);
-    const { data: files } = await octokit.rest.pulls.listFiles({ ...pull, per_page: 100 });
+    const files = await octokit.paginate(octokit.rest.pulls.listFiles, { ...pull, per_page: 100 });
     const complexity = rateComplexity(pr.additions + pr.deletions, pr.changed_files);
+    const checks = await listChecksForSha(octokit, pull.owner, pull.repo, pr.head.sha);
 
     return {
       url: pr.html_url,
@@ -44,6 +52,7 @@ export default defineTool({
       author: pr.user?.login ?? "unknown",
       base: pr.base.ref,
       head: pr.head.ref,
+      headSha: pr.head.sha,
       additions: pr.additions,
       deletions: pr.deletions,
       changedFiles: pr.changed_files,
@@ -54,6 +63,11 @@ export default defineTool({
         deletions: file.deletions,
         patch: complexity === "large" ? undefined : file.patch?.slice(0, 3000),
       })),
+      checks: {
+        failing: checks.failing,
+        pending: checks.pending,
+        items: checks.checks,
+      },
     };
   },
 });

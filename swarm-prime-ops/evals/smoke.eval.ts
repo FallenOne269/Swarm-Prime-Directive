@@ -36,6 +36,7 @@ export default defineEval({
                 author: "sam",
                 base: "main",
                 head: "feat/health",
+                headSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 additions: 1,
                 deletions: 0,
                 changedFiles: 1,
@@ -48,6 +49,7 @@ export default defineEval({
                     patch: "+export function health() { return { ok: true }; }",
                   },
                 ],
+                checks: { failing: [], pending: [], items: [] },
               },
             },
             submit_review: {
@@ -57,8 +59,8 @@ export default defineEval({
         });
         t.succeeded();
         t.calledTool("inspect_pr");
-        t.calledTool("submit_review");
-        t.check(t.reply, includes(/approve|request_changes|review/i));
+        t.calledTool("submit_review", { input: { verdict: "approve" } });
+        t.check(t.reply, includes(/approve/i));
       },
     },
   ],

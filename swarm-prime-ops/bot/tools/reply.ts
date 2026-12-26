@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { defineTool } from "@grok/agent-sdk/tools";
 import { z } from "zod";
-import { resolvePullRequest } from "../lib/github.js";
+import { requireGitHubPullRequestSession } from "../lib/github.js";
 
 type ReplyResult = {
   posted: boolean;
@@ -11,16 +12,25 @@ type ReplyResult = {
 export default defineTool({
   description: "Post a comment on this session's pull request.",
   inputSchema: z.object({
-    prUrl: z.string().url().optional().describe("GitHub pull request URL. Omit in a GitHub PR session."),
     body: z.string().describe("Markdown to post on the PR timeline."),
   }),
   effect: "write",
   dryRunResult: () => ({ posted: false, reason: "dry-run" }),
-  async execute({ prUrl, body }, ctx): Promise<ReplyResult> {
+  async execute({ body }, ctx): Promise<ReplyResult> {
     if (ctx.session.purpose === "eval") {
       return { posted: false, reason: "eval" };
     }
-    const pull = resolvePullRequest(ctx.session.continuationKey, prUrl);
+    const pull = requireGitHubPullRequestSession(ctx.session.continuationKey);
+    const digest = createHash("sha256").update(body).digest("hex");
+    const dedupeKey = `reply:${pull.owner}/${pull.repo}#${pull.pull_number}:${digest}`;
+    const existing = await ctx.host.kv.get(dedupeKey);
+    if (existing !== undefined) {
+      return {
+        posted: false,
+        reason: "duplicate",
+        pr: `${pull.owner}/${pull.repo}#${pull.pull_number}`,
+      };
+    }
     const octokit = await ctx.host.github.getOctokit();
     await octokit.rest.issues.createComment({
       owner: pull.owner,
@@ -28,6 +38,7 @@ export default defineTool({
       issue_number: pull.pull_number,
       body,
     });
+    await ctx.host.kv.put(dedupeKey, { posted: true });
     return { posted: true, pr: `${pull.owner}/${pull.repo}#${pull.pull_number}` };
   },
 });
