@@ -83,7 +83,8 @@ const channel: ChannelDefinition<GitHubChannelState> = githubChannel({
     if (ctx.conversation.kind !== "pull_request") {
       return null;
     }
-    if (!comment.body.includes(`@${BOT_NAME}`)) {
+    const mention = new RegExp(`(^|[^A-Za-z0-9_-])@${BOT_NAME}(?![A-Za-z0-9_-])`, "i");
+    if (!mention.test(comment.body)) {
       return null;
     }
     return {

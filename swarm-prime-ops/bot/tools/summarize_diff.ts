@@ -9,9 +9,57 @@ export default defineTool({
   }),
   script: `#!/usr/bin/env bash
 set -euo pipefail
-python3 - <<'PY'
+python3 -c '
 import json, sys
 from pathlib import Path
+
+def decode_git_path(raw: str) -> str:
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == "\\"" and raw[-1] == "\\"":
+        raw = bytes(raw[1:-1], "utf-8").decode("unicode_escape")
+    if raw.startswith("a/") or raw.startswith("b/"):
+        raw = raw[2:]
+    return raw
+
+def path_from_diff_header(line: str) -> str:
+    rest = line[len("diff --git "):]
+    if rest.startswith("\\""):
+        parts = []
+        current = []
+        quoted = False
+        escape = False
+        for char in rest:
+            if escape:
+                current.append(char)
+                escape = False
+                continue
+            if char == "\\\\" and quoted:
+                current.append(char)
+                escape = True
+                continue
+            if char == "\\"":
+                quoted = not quoted
+                current.append(char)
+                if not quoted:
+                    parts.append("".join(current))
+                    current = []
+                continue
+            if char == " " and not quoted:
+                if current:
+                    parts.append("".join(current))
+                    current = []
+                continue
+            current.append(char)
+        if current:
+            parts.append("".join(current))
+        chosen = parts[-1] if parts else rest
+        return decode_git_path(chosen)
+    marker = " b/"
+    index = rest.rfind(marker)
+    if index != -1:
+        return rest[index + len(marker):]
+    parts = rest.split(" ")
+    return decode_git_path(parts[-1] if parts else rest)
 
 args = json.load(sys.stdin)
 path = Path(args.get("path") or "pr/diff.patch")
@@ -24,20 +72,25 @@ files = []
 current = None
 adds = 0
 dels = 0
+in_hunk = False
 for line in text.splitlines():
     if line.startswith("diff --git "):
         if current is not None:
             files.append(current)
-        parts = line.split(" ")
-        name = parts[-1][2:] if parts[-1].startswith("b/") else parts[-1]
-        current = {"path": name, "additions": 0, "deletions": 0}
+        current = {"path": path_from_diff_header(line), "additions": 0, "deletions": 0}
+        in_hunk = False
         continue
     if current is None:
         continue
-    if line.startswith("+") and not line.startswith("+++"):
+    if line.startswith("@@"):
+        in_hunk = True
+        continue
+    if not in_hunk:
+        continue
+    if line.startswith("+"):
         current["additions"] += 1
         adds += 1
-    elif line.startswith("-") and not line.startswith("---"):
+    elif line.startswith("-"):
         current["deletions"] += 1
         dels += 1
 if current is not None:
@@ -51,6 +104,6 @@ print(json.dumps({
     "deletions": dels,
     "files": files[:50],
 }))
-PY
+'
 `,
 });

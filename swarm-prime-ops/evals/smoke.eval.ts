@@ -58,8 +58,13 @@ export default defineEval({
           },
         });
         t.succeeded();
-        t.calledTool("inspect_pr");
-        t.calledTool("submit_review", { input: { verdict: "approve" } });
+        t.toolOrder(["inspect_pr", "submit_review"]);
+        t.calledTool("inspect_pr", { status: "completed", count: 1 });
+        t.calledTool("submit_review", {
+          input: { verdict: "approve" },
+          status: "completed",
+          count: 1,
+        });
         t.check(t.reply, includes(/approve/i));
       },
     },

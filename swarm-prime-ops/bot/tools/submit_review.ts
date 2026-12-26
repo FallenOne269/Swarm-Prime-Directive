@@ -46,7 +46,18 @@ export default defineTool({
     }
     const dedupeKey = `review:${pull.owner}/${pull.repo}#${pull.pull_number}:${headSha}:${verdict}`;
     const existing = await ctx.host.kv.get(dedupeKey);
-    if (existing !== undefined) {
+    const reviewState = verdict === "approve" ? "APPROVED" : "CHANGES_REQUESTED";
+    const priorReviews = await octokit.paginate(octokit.rest.pulls.listReviews, {
+      ...pull,
+      per_page: 100,
+    });
+    const alreadyPosted = priorReviews.some(
+      (review) =>
+        review.commit_id?.toLowerCase() === headSha.toLowerCase() &&
+        review.state === reviewState &&
+        review.body === summary,
+    );
+    if (existing !== undefined || alreadyPosted) {
       return {
         posted: false,
         reason: "duplicate",

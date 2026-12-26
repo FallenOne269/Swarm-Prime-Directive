@@ -3,11 +3,14 @@ import { z } from "zod";
 import { listChecksForSha } from "../lib/checks.js";
 import { rateComplexity, resolvePullRequest } from "../lib/github.js";
 
+const PATCH_LIMIT = 12_000;
+
 type InspectedFile = {
   path: string;
   additions: number;
   deletions: number;
   patch?: string;
+  patchTruncated?: boolean;
 };
 
 type InspectPrResult = {
@@ -57,12 +60,17 @@ export default defineTool({
       deletions: pr.deletions,
       changedFiles: pr.changed_files,
       complexity,
-      files: files.map((file) => ({
-        path: file.filename,
-        additions: file.additions,
-        deletions: file.deletions,
-        patch: complexity === "large" ? undefined : file.patch?.slice(0, 3000),
-      })),
+      files: files.map((file) => {
+        const patch = complexity === "large" ? undefined : file.patch;
+        const truncated = patch !== undefined && patch.length > PATCH_LIMIT;
+        return {
+          path: file.filename,
+          additions: file.additions,
+          deletions: file.deletions,
+          patch: truncated ? patch.slice(0, PATCH_LIMIT) : patch,
+          patchTruncated: complexity === "large" ? file.patch !== undefined : truncated,
+        };
+      }),
       checks: {
         failing: checks.failing,
         pending: checks.pending,

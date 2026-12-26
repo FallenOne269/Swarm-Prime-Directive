@@ -32,6 +32,19 @@ export default defineTool({
       };
     }
     const octokit = await ctx.host.github.getOctokit();
+    const priorComments = await octokit.paginate(octokit.rest.issues.listComments, {
+      owner: pull.owner,
+      repo: pull.repo,
+      issue_number: pull.pull_number,
+      per_page: 100,
+    });
+    if (priorComments.some((comment) => comment.body === body)) {
+      return {
+        posted: false,
+        reason: "duplicate",
+        pr: `${pull.owner}/${pull.repo}#${pull.pull_number}`,
+      };
+    }
     await octokit.rest.issues.createComment({
       owner: pull.owner,
       repo: pull.repo,
