@@ -8,11 +8,11 @@
     "dev": "agent-sdk dev"
   },
   "dependencies": {
-    "@grok/agent-sdk": "^0.8.7",
-    "zod": "^4.6.5"
+    "@grok/agent-sdk": "0.8.7",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.14.0",
+    "@types/node": "22.20.8",
     "typescript": "6.0.3"
   }
 }
