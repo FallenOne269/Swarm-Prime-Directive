@@ -8,9 +8,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import anthropic
+from anthropic.types import MessageParam, TextBlock
 
 from swarm_prime.providers import LLMProvider
 
@@ -32,6 +33,10 @@ _RETRYABLE = (
     anthropic.InternalServerError,
     anthropic.APIConnectionError,
 )
+
+
+def _as_message_params(messages: list[dict[str, str]]) -> list[MessageParam]:
+    return cast("list[MessageParam]", messages)
 
 
 class AnthropicProvider(LLMProvider):
@@ -74,15 +79,17 @@ class AnthropicProvider(LLMProvider):
         response_format: dict[str, Any] | None = None,
     ) -> str:
         async def _call() -> str:
+            # anthropic>=2.x dropped temperature from messages.create; send it
+            # through extra_body so the HTTP API still receives the value.
             resp = await self._client.messages.create(
                 model=self._model,
                 max_tokens=max_tokens,
-                temperature=temperature,
                 system=system_prompt,
-                messages=messages,  # type: ignore[arg-type]
+                messages=_as_message_params(messages),
+                extra_body={"temperature": temperature},
             )
             block = resp.content[0]
-            if hasattr(block, "text"):
+            if isinstance(block, TextBlock):
                 return block.text
             raise ValueError(f"Expected TextBlock, got {type(block).__name__}")
 
@@ -116,9 +123,9 @@ class AnthropicProvider(LLMProvider):
             resp = await self._client.messages.create(  # type: ignore[call-overload]
                 model=self._model,
                 max_tokens=max_tokens,
-                temperature=temperature,
                 system=system_prompt,
-                messages=messages,
+                messages=_as_message_params(messages),
+                extra_body={"temperature": temperature},
                 tools=[tool_def],
                 tool_choice={"type": "tool", "name": "structured_output"},
             )

@@ -1,0 +1,8 @@
+# @grok/agent-sdk and @cursor/sdk declare "SEE LICENSE IN LICENSE.md".
+# Trivy cannot map that string to an SPDX license, so Sourcery reports it
+# as an unknown license. The license text is the Cursor SDK License:
+# proprietary, all rights reserved, subject to Cursor's Terms of Service.
+# Ignore only that reviewed license name.
+license:
+  ignored:
+    - "SEE LICENSE IN LICENSE.md"
